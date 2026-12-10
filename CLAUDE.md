@@ -2,11 +2,25 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current state
+## Commands
 
-Pre-implementation: the repository holds the spec, `intent.md`, and the implementation plan, `docs/superpowers/plans/2026-12-10-equity-scan-v01.md`. There is no code, build, lint or test tooling, and no git repository yet. No language or libraries have been chosen. Add the commands here once they exist.
+```powershell
+uv sync                                          # install
+uv run pytest                                    # all tests (no network)
+uv run pytest tests/test_scan.py -k rising       # one test
+uv run equity-scan --limit 3                     # quick end-to-end run (live APIs)
+uv run equity-scan                               # full run, writes reports/
+```
 
-`intent.md` is the source of truth for requirements; read it before designing or changing anything. Its section 10 invites questions, so ask about ambiguities instead of resolving them silently.
+API keys come from Windows Credential Manager (`uv run keyring set equity-scan gemini_api_key`, same for `fmp_api_key`). This folder syncs to OneDrive, so never put a key in a file.
+
+`intent.md` is the source of truth for requirements; read it before changing behavior. The v0.1 plan is `docs/superpowers/plans/2026-12-10-equity-scan-v01.md`.
+
+## Code layout
+
+`src/equity_scan/main.py` runs the pipeline: `universe` (Wikipedia) → `prices` (yfinance daily, cut at the last completed Friday) → `scan` (uses `indicators`) → per passing stock `financials` (Yahoo) with `fmp` merged over it, `narrative` (Gemini) and `charts` → `report` (`template.html`). A failure in one stock's financials or text must leave a gap in the report, not stop the run.
+
+Yahoo's statement rows vary: as of December 2026 there is no `Total Revenue`, `EBITDA` or share count, so `financials.py` falls back to `Operating Revenue`, `Normalized EBITDA` and `impliedSharesOutstanding`.
 
 ## What is being built
 
