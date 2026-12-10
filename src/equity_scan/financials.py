@@ -1,7 +1,7 @@
 """Financial table: reported years and consensus estimates from Yahoo."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pandas as pd
 import yfinance as yf
@@ -39,8 +39,10 @@ def _first(frame: pd.DataFrame, rows: list[str], column) -> float | None:
 
 def build_table(income: pd.DataFrame, cashflow: pd.DataFrame,
                 revenue_est: pd.DataFrame | None, eps_est: pd.DataFrame | None,
-                balance: pd.DataFrame | None = None, shares_now: float | None = None) -> list[Year]:
-    """shares_now is the current share count in the units of the quoted share class."""
+                balance: pd.DataFrame | None = None, shares_now: float | None = None,
+                last_quarter: date | None = None) -> list[Year]:
+    """shares_now is the current share count in the units of the quoted share class.
+    last_quarter is the end of the latest quarter the company has reported."""
     ends = sorted(c for c in income.columns if income[c].notna().any())[-4:]
     if not ends:
         return []
@@ -68,7 +70,10 @@ def build_table(income: pd.DataFrame, cashflow: pd.DataFrame,
         }))
 
     shares = shares_now or latest_diluted
-    for offset, period in enumerate(["0y", "+1y"], start=1):
+    # Yahoo moves "0y" on as soon as results are out, but the annual statement follows
+    # weeks later. A reported quarter about a year past the last statement shows that gap.
+    unlisted = 1 if last_quarter and (last_quarter - ends[-1].date()).days > 330 else 0
+    for offset, period in enumerate(["0y", "+1y"], start=1 + unlisted):
         end = ends[-1] + pd.DateOffset(years=offset)
         eps = _cell(eps_est, period, "avg")
         derived = eps * shares if eps is not None and shares else None
@@ -96,5 +101,7 @@ def fetch_financials(symbol: str) -> list[Year]:
     if income is None:
         return []
     info = optional("info") or {}
+    quarter = info.get("mostRecentQuarter")  # Unix time
     return build_table(income, cashflow, optional("revenue_estimate"), optional("earnings_estimate"),
-                       optional("balance_sheet"), info.get("impliedSharesOutstanding"))
+                       optional("balance_sheet"), info.get("impliedSharesOutstanding"),
+                       datetime.fromtimestamp(quarter, timezone.utc).date() if quarter else None)

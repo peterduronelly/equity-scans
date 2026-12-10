@@ -10,11 +10,12 @@ from pathlib import Path
 import keyring
 import yfinance as yf
 from google import genai
+from google.genai import errors
 
 from equity_scan.charts import chart_png
 from equity_scan.financials import fetch_financials
 from equity_scan.fmp import FmpClient, merge
-from equity_scan.narrative import Narrative, write_narrative
+from equity_scan.narrative import MODEL, Narrative, QuotaExhausted, write_narrative
 from equity_scan.prices import check_coverage, download_daily, last_completed_friday, resample
 from equity_scan.report import StockReport, render
 from equity_scan.scan import evaluate, passes
@@ -59,7 +60,34 @@ def source_material(symbol: str) -> tuple[str, list[str]]:
     return summary, headlines
 
 
-def build_stock(stock: Stock, daily, cache: Path, fmp: FmpClient | None, gemini) -> StockReport:
+def check_gemini(client) -> None:
+    """Fail now, not after a long run, if the key or model name does not work."""
+    try:
+        client.models.get(model=MODEL)
+    except errors.APIError as error:
+        sys.exit(f"Gemini is not usable (HTTP {error.code}) with model {MODEL}. "
+                 f"Check the key: uv run keyring set {SERVICE} gemini_api_key")
+
+
+def make_narrator(client):
+    """Return a function that writes one stock's text, or None once the quota is used up."""
+    exhausted = False
+
+    def narrate(stock: Stock) -> Narrative | None:
+        nonlocal exhausted
+        if exhausted:
+            return None
+        try:
+            return write_narrative(client, stock, *source_material(stock.symbol))
+        except QuotaExhausted:
+            exhausted = True
+            print("  Gemini quota used up; the remaining stocks get no summary. Run again later to fill them in.")
+            return None
+
+    return narrate
+
+
+def build_stock(stock: Stock, daily, cache: Path, fmp: FmpClient | None, narrate) -> StockReport:
     try:
         table = fetch_financials(stock.symbol)
     except Exception as error:
@@ -69,11 +97,11 @@ def build_stock(stock: Stock, daily, cache: Path, fmp: FmpClient | None, gemini)
         records = cached(cache / f"fmp-{stock.symbol}.json", lambda: fmp.estimates(stock.symbol))
         table = merge(table, records)
 
-    def narrate():
-        narrative = write_narrative(gemini, stock, *source_material(stock.symbol))
+    def write_text():
+        narrative = narrate(stock)
         return asdict(narrative) if narrative else None
 
-    text = cached(cache / f"text-{stock.symbol}.json", narrate)
+    text = cached(cache / f"text-{stock.symbol}.json", write_text)
     return StockReport(
         stock,
         float(daily["Close"].iloc[-1]),
@@ -96,6 +124,9 @@ def main() -> None:
     if not fmp_key:
         print("No FMP API key stored; using Yahoo estimates only.")
 
+    gemini = genai.Client(api_key=gemini_key)
+    check_gemini(gemini)
+
     week_end = last_completed_friday(datetime.now(timezone.utc))
     print(f"Scanning week ending {week_end}")
     stocks = fetch_constituents()
@@ -104,7 +135,7 @@ def main() -> None:
     passed, skipped = scan_all(stocks, prices, week_end)
     print(f"{len(passed)} of {len(stocks)} stocks passed")
 
-    gemini = genai.Client(api_key=gemini_key)
+    narrate = make_narrator(gemini)
     fmp = FmpClient(fmp_key) if fmp_key else None
     cache = Path("cache") / str(week_end)
     reports = []
@@ -112,7 +143,7 @@ def main() -> None:
     for number, stock in enumerate(selected, start=1):
         print(f"[{number}/{len(selected)}] {stock.symbol}")
         try:
-            reports.append(build_stock(stock, prices[stock.symbol], cache, fmp, gemini))
+            reports.append(build_stock(stock, prices[stock.symbol], cache, fmp, narrate))
         except Exception as error:
             print(f"  {stock.symbol}: left out of the report ({type(error).__name__}: {error})")
             skipped.append(f"{stock.symbol} (passed, but failed to render)")

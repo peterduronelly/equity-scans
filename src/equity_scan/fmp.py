@@ -42,17 +42,23 @@ class FmpClient:
         return body if isinstance(body, list) and body else None
 
 
+def _is_for(record, end: date) -> bool:
+    try:
+        return abs((date.fromisoformat(record["date"]) - end).days) <= 31
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def merge(table: list[Year], records: list[dict] | None) -> list[Year]:
     if not records:
         return table
     out = []
     for year in table:
         if year.is_estimate:
-            match = next((r for r in records
-                          if abs((date.fromisoformat(r["date"]) - year.end).days) <= 31), None)
+            match = next((r for r in records if _is_for(r, year.end)), None)
             if match:
                 found = {key: Value(match[field], "fmp")
-                         for key, field in FIELDS.items() if match.get(field) is not None}
+                         for key, field in FIELDS.items() if isinstance(match.get(field), (int, float))}
                 year = replace(year, values={**year.values, **found})
         out.append(year)
     return out

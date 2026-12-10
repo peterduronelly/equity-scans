@@ -13,6 +13,10 @@ MODEL = "gemini-3.5-flash-lite"
 BACKOFF_SECONDS = [15, 30, 60]  # free-tier limits are per minute
 
 
+class QuotaExhausted(Exception):
+    """Gemini still refuses after every retry: more calls today would only waste time."""
+
+
 @dataclass(frozen=True)
 class Narrative:
     description: str
@@ -55,6 +59,8 @@ def write_narrative(client, stock: Stock, summary: str, headlines: list[str]) ->
             reply = json.loads(response.text)
             return Narrative(reply["description"], reply["story"][:2])
         except errors.APIError as error:
+            if error.code == 429 and wait is None:
+                raise QuotaExhausted from error
             if error.code not in (429, 500, 503) or wait is None:
                 print(f"  {stock.symbol}: no summary (Gemini HTTP {error.code})")
                 return None

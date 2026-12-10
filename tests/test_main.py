@@ -1,7 +1,12 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pandas as pd
-from equity_scan.main import cached, scan_all
+import pytest
+from google.genai import errors
+from equity_scan import main as app
+from equity_scan.main import cached, check_gemini, make_narrator, scan_all
+from equity_scan.narrative import QuotaExhausted
 from equity_scan.universe import Stock
 
 
@@ -39,3 +44,25 @@ def test_scan_all_separates_passers_from_stocks_it_cannot_evaluate():
     passed, skipped = scan_all(stocks, prices, date(2026, 12, 4))
     assert [s.symbol for s in passed] == ["GOOD"]
     assert skipped == ["MISSING", "NEW", "STALE"]
+
+
+def test_unusable_gemini_stops_before_any_work():
+    def refuse(model):
+        raise errors.APIError(404, {"error": {"message": "model not found"}})
+
+    with pytest.raises(SystemExit, match="404"):
+        check_gemini(SimpleNamespace(models=SimpleNamespace(get=refuse)))
+
+
+def test_exhausted_quota_stops_further_gemini_calls(monkeypatch):
+    calls = []
+
+    def exhausted(*args):
+        calls.append(1)
+        raise QuotaExhausted
+
+    monkeypatch.setattr(app, "write_narrative", exhausted)
+    monkeypatch.setattr(app, "source_material", lambda symbol: ("", []))
+    narrate = make_narrator(client=None)
+    assert narrate(Stock("A", "A", "T")) is None and narrate(Stock("B", "B", "T")) is None
+    assert len(calls) == 1

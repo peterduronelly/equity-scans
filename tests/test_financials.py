@@ -1,3 +1,5 @@
+from datetime import date
+
 import pandas as pd
 from equity_scan.financials import build_table
 
@@ -66,3 +68,14 @@ def test_past_eps_omitted_when_share_count_is_for_another_share_class():
     # Berkshire: the balance sheet counts A-equivalent shares, the price is for B shares
     t = build_table(SPARSE, CASH, None, None, balance(0.01, 0.01), shares_now=10.0)
     assert t[1].values["eps"].amount is None
+
+
+def test_estimates_move_on_a_year_when_the_new_year_is_reported_but_not_yet_in_statements():
+    # Q4 of FY2026 is out, the annual statement still ends FY2025: Yahoo's "0y" is now FY2027
+    t = build_table(INCOME, CASH, REV, EPS, last_quarter=date(2026, 12, 31))
+    assert [y.label for y in t] == ["FY2024", "FY2025", "FY2027E", "FY2028E"]
+
+
+def test_estimates_stay_put_while_the_current_year_is_still_running():
+    t = build_table(INCOME, CASH, REV, EPS, last_quarter=date(2026, 9, 30))
+    assert [y.label for y in t][2:] == ["FY2026E", "FY2027E"]

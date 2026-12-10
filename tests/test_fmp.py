@@ -56,3 +56,12 @@ def test_network_error_does_not_leak_key(capsys):
 
     assert FmpClient("SECRET123", get=get).estimates("A") is None
     assert "SECRET123" not in "".join(capsys.readouterr())
+
+
+def test_malformed_records_are_ignored():
+    table = [year(2026, True, sales=Value(220, "yahoo"))]
+    records = ["junk", {}, {"date": None}, {"date": "soon"},
+               {"date": "2026-12-31", "revenueAvg": "n/a", "ebitdaAvg": 60}]
+    v = merge(table, records)[0].values
+    assert (v["sales"].amount, v["sales"].source) == (220, "yahoo")
+    assert v["ebitda"].amount == 60
