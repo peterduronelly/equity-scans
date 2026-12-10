@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equity scan, week ending {{ week_end }}</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; color: #1c1c1c; background: #fff; max-width: 920px; margin: 0 auto; padding: 16px; }
+  h2 { margin-top: 48px; border-top: 2px solid #1c1c1c; padding-top: 12px; }
+  .meta { color: #666; }
+  .index a { display: inline-block; margin: 0 10px 4px 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid #ddd; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  .estimate { background: #f3f6fa; }
+  sup { color: #666; margin-left: 2px; }
+  img { width: 100%; height: auto; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>S&amp;P 500 weekly scan</h1>
+<p class="meta">Week ending {{ week_end }}. {{ stocks|length }} of {{ scanned }} stocks passed.</p>
+<p>Rules: daily close above its 50-day SMA; 21-week SMA rising and above the 42-week SMA;
+weekly MACD(12,26,9) histogram positive and rising.</p>
+{% if skipped %}<p class="meta">Not evaluated or not shown: {{ skipped|join(", ") }}</p>{% endif %}
+
+{% if not stocks %}<p><strong>No stocks passed the scan this week.</strong></p>{% else %}
+<p class="index">{% for s in stocks %}<a href="#{{ s.stock.symbol }}">{{ s.stock.symbol }}</a>{% endfor %}</p>
+<p class="meta">Table marks: Y = Yahoo consensus, F = Financial Modeling Prep consensus,
+D = derived (net income estimate = EPS estimate &times; current share count; past EPS = net income &divide; year-end shares).
+Past EBITDA excludes unusual items. Descriptions and stories are AI-generated and may contain errors.</p>
+{% endif %}
+
+{% for s in stocks %}
+<h2 id="{{ s.stock.symbol }}">{{ s.stock.symbol }} &middot; {{ s.stock.name }}</h2>
+<p class="meta">{{ s.stock.sector }} &middot; Last close ${{ "{:,.2f}".format(s.last_close) }}</p>
+{% if s.narrative %}
+<h3>Business</h3>
+<p>{{ s.narrative.description }}</p>
+<h3>Story, prospects and risks</h3>
+{% for paragraph in s.narrative.story %}<p>{{ paragraph }}</p>{% endfor %}
+{% else %}
+<p><em>Summary unavailable.</em></p>
+{% endif %}
+<h3>Financials</h3>
+{% if s.table %}
+<div class="scroll"><table>
+<tr><th>Fiscal year</th>{% for y in s.table %}<th{% if y.is_estimate %} class="estimate"{% endif %}>{{ y.label }}</th>{% endfor %}</tr>
+{% for key, label in rows %}
+<tr><td>{{ label }}</td>{% for y in s.table %}{% set v = y.values[key] %}<td{% if y.is_estimate %} class="estimate"{% endif %}>{{ number(key, v) }}{% if mark(y, v) %}<sup>{{ mark(y, v) }}</sup>{% endif %}</td>{% endfor %}</tr>
+{% endfor %}
+</table></div>
+{% else %}
+<p>Financials: n/a</p>
+{% endif %}
+<img src="data:image/png;base64,{{ s.monthly_png|base64 }}" alt="{{ s.stock.symbol }} monthly chart">
+<img src="data:image/png;base64,{{ s.weekly_png|base64 }}" alt="{{ s.stock.symbol }} weekly chart">
+{% endfor %}
+</body>
+</html>

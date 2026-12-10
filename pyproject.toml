@@ -1,0 +1,27 @@
+[project]
+name = "equity-scan"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "pandas",
+    "yfinance",
+    "requests",
+    "lxml",
+    "matplotlib",
+    "jinja2",
+    "google-genai",
+    "keyring",
+]
+
+[project.scripts]
+equity-scan = "equity_scan.main:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+link-mode = "copy"
