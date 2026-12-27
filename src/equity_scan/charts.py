@@ -1,4 +1,4 @@
-"""OHLC bar chart with price channels, SMA42, RSI above and MACD below."""
+"""OHLC bar chart with price channels, SMA42, RSI above and MACD below, optionally SCTR on top."""
 
 import io
 
@@ -14,7 +14,8 @@ from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 from equity_scan.indicators import macd, price_channels, rsi, sma
 
 
-def chart_png(bars: pd.DataFrame, title: str, years: int, log_scale: bool = False) -> bytes:
+def chart_png(bars: pd.DataFrame, title: str, years: int, log_scale: bool = False,
+              sctr: pd.Series | None = None) -> bytes:
     # Indicators use the full history so they are warmed up when the window starts
     channels = price_channels(bars["High"], bars["Low"])
     average = sma(bars["Close"], 42)
@@ -27,9 +28,21 @@ def chart_png(bars: pd.DataFrame, title: str, years: int, log_scale: bool = Fals
     x = mdates.date2num(bars.index)
     step = (x[-1] - x[0]) / max(len(x) - 1, 1) or 1
 
-    fig, (top, price, bottom) = plt.subplots(
-        3, 1, sharex=True, figsize=(10, 7), height_ratios=[1, 3.5, 1.5], layout="constrained")
-    top.set_title(title, loc="left", fontsize=11)
+    panels = 4 if sctr is not None else 3
+    ratios = [1, 3.5, 1.5] if sctr is None else [1, 1, 3.5, 1.5]
+    fig, axes = plt.subplots(
+        panels, 1, sharex=True, figsize=(10, 7 if sctr is None else 8.5),
+        height_ratios=ratios, layout="constrained")
+    *rank_axis, top, price, bottom = axes
+    axes[0].set_title(title, loc="left", fontsize=11)
+
+    if sctr is not None:
+        rank_axis[0].plot(x, sctr.reindex(bars.index), color="#00796b", linewidth=1)
+        for level in (40, 70):
+            rank_axis[0].axhline(level, color="grey", linewidth=0.6, linestyle="--")
+        rank_axis[0].set_ylim(0, 100)
+        rank_axis[0].set_yticks([40, 70])
+        rank_axis[0].set_ylabel("SCTR", fontsize=8)
 
     top.plot(x, strength, color="#6a3d9a", linewidth=1)
     for level in (30, 70):
@@ -62,7 +75,7 @@ def chart_png(bars: pd.DataFrame, title: str, years: int, log_scale: bool = Fals
         bottom.xaxis.set_major_locator(mdates.YearLocator(2))
     bottom.xaxis.set_major_formatter(mdates.DateFormatter("%Y" if years > 6 else "%b %Y"))
 
-    for axis in (top, price, bottom):
+    for axis in axes:
         axis.grid(alpha=0.25)
         axis.tick_params(labelsize=8)
         axis.yaxis.tick_right()

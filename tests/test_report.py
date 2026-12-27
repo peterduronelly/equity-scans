@@ -6,7 +6,7 @@ from equity_scan.universe import Stock
 
 
 def item(sym, name="N", table=()):
-    return StockReport(Stock(sym, name, "Tech"), 12.5, list(table), None, b"png", b"png")
+    return StockReport(Stock(sym, name, "Tech"), 12.5, list(table), None, b"png", b"png", b"png")
 
 
 def test_alphabetical_with_placeholders():

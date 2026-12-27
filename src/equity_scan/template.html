@@ -56,6 +56,7 @@ Past EBITDA excludes unusual items. Descriptions and stories are AI-generated an
 {% endif %}
 <img src="data:image/png;base64,{{ s.monthly_png|base64 }}" alt="{{ s.stock.symbol }} monthly chart">
 <img src="data:image/png;base64,{{ s.weekly_png|base64 }}" alt="{{ s.stock.symbol }} weekly chart">
+<img src="data:image/png;base64,{{ s.daily_png|base64 }}" alt="{{ s.stock.symbol }} daily chart">
 {% endfor %}
 </body>
 </html>

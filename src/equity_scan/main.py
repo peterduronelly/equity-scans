@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import keyring
+import pandas as pd
 import yfinance as yf
 from google import genai
 from google.genai import errors
@@ -19,6 +20,7 @@ from equity_scan.narrative import MODEL, Narrative, QuotaExhausted, write_narrat
 from equity_scan.prices import check_coverage, download_daily, last_completed_friday, resample
 from equity_scan.report import StockReport, render
 from equity_scan.scan import evaluate, passes
+from equity_scan.sctr import sctr_rank
 from equity_scan.universe import Stock, fetch_constituents
 
 SERVICE = "equity-scan"
@@ -87,7 +89,7 @@ def make_narrator(client):
     return narrate
 
 
-def build_stock(stock: Stock, daily, cache: Path, fmp: FmpClient | None, narrate) -> StockReport:
+def build_stock(stock: Stock, daily, sctr, cache: Path, fmp: FmpClient | None, narrate) -> StockReport:
     try:
         table = fetch_financials(stock.symbol)
     except Exception as error:
@@ -109,6 +111,7 @@ def build_stock(stock: Stock, daily, cache: Path, fmp: FmpClient | None, narrate
         Narrative(**text) if text else None,
         chart_png(resample(daily, "ME"), f"{stock.symbol} monthly, 20 years (log scale)", 20, log_scale=True),
         chart_png(resample(daily, "W-FRI"), f"{stock.symbol} weekly, 5 years", 5),
+        chart_png(daily, f"{stock.symbol} daily, 1 year", 1, sctr=sctr),
     )
 
 
@@ -140,10 +143,13 @@ def main() -> None:
     cache = Path("cache") / str(week_end)
     reports = []
     selected = passed[: args.limit]
+    # Ranked against all scanned stocks; one year shown, so one year of ranks is enough
+    sctr = sctr_rank({symbol: frame["Close"] for symbol, frame in prices.items()},
+                     pd.Timestamp(week_end) - pd.DateOffset(years=1)) if selected else None
     for number, stock in enumerate(selected, start=1):
         print(f"[{number}/{len(selected)}] {stock.symbol}")
         try:
-            reports.append(build_stock(stock, prices[stock.symbol], cache, fmp, narrate))
+            reports.append(build_stock(stock, prices[stock.symbol], sctr[stock.symbol], cache, fmp, narrate))
         except Exception as error:
             print(f"  {stock.symbol}: left out of the report ({type(error).__name__}: {error})")
             skipped.append(f"{stock.symbol} (passed, but failed to render)")

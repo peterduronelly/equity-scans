@@ -24,6 +24,7 @@ class StockReport:
     narrative: Narrative | None
     monthly_png: bytes
     weekly_png: bytes
+    daily_png: bytes
 
 
 def _number(key: str, value: Value) -> str:

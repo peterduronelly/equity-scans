@@ -51,6 +51,7 @@ The scans support human decision making. The result will be read by a human.
     - Above: RSI(14)
     - Below: MACD(12,26,9) lines and histogram
     - Lookback period: 5 years
+  - A daily bar chart with the same elements as the weekly chart, plus above them the StockCharts Technical Rank (SCTR, <https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/stockcharts-technical-rank-sctr>), ranked against the scanned S&P 500 stocks; lookback period: 1 year
     - Include all stocks which have been filtered by the scan in the  report
 
 ## 6. Delivery and audience
